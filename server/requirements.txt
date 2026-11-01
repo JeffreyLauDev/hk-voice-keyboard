@@ -1,0 +1,7 @@
+mlx-qwen3-asr==0.4.4
+opencc-python-reimplemented==0.1.7
+ToJyutping==3.2.0
+fastapi
+uvicorn
+websockets
+numpy
