@@ -51,6 +51,11 @@ final class Recorder: ObservableObject {
         hb?.invalidate()
         hb = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in KB.defaults.set(Date().timeIntervalSince1970, forKey: "hb") }
         RunLoop.main.add(hb!, forMode: .common)
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            try? AVAudioSession.sharedInstance().setActive(true)
+            if !self.engine.isRunning { try? self.engine.start() }
+        }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             guard let self, (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.ended.rawValue else { return }
             try? AVAudioSession.sharedInstance().setActive(true); try? self.engine.start()
@@ -92,6 +97,17 @@ final class Recorder: ObservableObject {
 
     func startDictation() {
         guard armed || selftest, !recording else { return }
+        if !selftest && !engine.isRunning {
+            let s = AVAudioSession.sharedInstance()
+            try? s.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetooth])
+            try? s.setActive(true)
+            let inFmt = engine.inputNode.outputFormat(forBus: 0)
+            converter = AVAudioConverter(from: inFmt, to: outFmt)
+            engine.inputNode.removeTap(onBus: 0)
+            engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: inFmt) { [weak self] buf, _ in self?.tap(buf, inFmt) }
+            engine.prepare()
+            do { try engine.start() } catch { sid = UUID().uuidString; publish(type: "error", text: "咪開唔到:\(error.localizedDescription)。開 Jeffrey Keyboard app 一次"); return }
+        }
         let base = KB.defaults.string(forKey: "url") ?? KB.defaultURL
         let token = KB.defaults.string(forKey: "token") ?? ""
         guard var c = URLComponents(string: base.replacingOccurrences(of: "https://", with: "wss://").replacingOccurrences(of: "http://", with: "ws://")) else { return }
@@ -114,7 +130,7 @@ final class Recorder: ObservableObject {
         if !voiced {   // 撳錯/冇出聲:唔等結果,直接取消並清走已打嘅字
             task = nil; t.cancel(with: .normalClosure, reason: nil)
             live = ""; status = armed ? "待機中(太短/冇聲,已忽略)" : "完成"
-            publish(type: "final", text: "")
+            publish(type: "error", text: "冇收到聲音(咪冇聲或太短)。如果一直咁,開 Jeffrey Keyboard app 一次")
             return
         }
         status = "處理中…"
@@ -149,7 +165,7 @@ final class Recorder: ObservableObject {
 
     private func publish(type: String, text: String) {
         seq += 1
-        KB.defaults.set(["type": type, "text": text, "seq": seq, "sid": sid] as [String: Any], forKey: "msg")
+        KB.defaults.set(["type": type, "text": text, "seq": seq, "sid": sid, "ts": Date().timeIntervalSince1970] as [String: Any], forKey: "msg")
         KB.post(type == "state" ? KB.state : KB.text)
     }
 

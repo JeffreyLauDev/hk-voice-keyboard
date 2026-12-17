@@ -4,7 +4,7 @@
 import sys, dataclasses, asyncio, json, subprocess, time
 import numpy as np
 from opencc import OpenCC
-import kbfuzzy, kbvocab
+import kbfuzzy, kbvocab, kbnum
 import mlx_qwen3_asr.server as srv
 from mlx_qwen3_asr.transcribe import TranscriptionResult
 
@@ -119,7 +119,7 @@ def create_app(config):
                 if b is None: break
                 await feed(b)
                 if partial:
-                    t = kbvocab.apply(kbfuzzy.normalize(cc.convert(state.text or ""), False))
+                    t = kbnum.convert(kbvocab.apply(kbfuzzy.normalize(cc.convert(state.text or ""), False)))
                     stab = cc.convert(state.stable_text or "")
                     if not t.startswith(stab): stab = ""  # 穩定部分必須係全文開頭
                     key = (t, stab)
@@ -154,7 +154,7 @@ def create_app(config):
                 state = await loop.run_in_executor(st.executor, sess.finish_streaming, state)
             txt = cc.convert(state.text or "")
             raw_txt = txt
-            txt = kbvocab.apply(kbfuzzy.normalize(txt, True))
+            txt = kbnum.convert(kbvocab.apply(kbfuzzy.normalize(txt, True)))
             if txt != raw_txt: print(f"[FUZZY] {raw_txt} => {txt}", flush=True)
             print(f"[STREAM] 錄音{t_done-t_open:.1f}s 收到{n_bytes}bytes 撳停後等{time.time()-t_done:.2f}s -> {txt}", flush=True)
             fmsg = json.dumps({"type": "final", "text": txt}, ensure_ascii=False)

@@ -25,8 +25,14 @@ final class KeyboardViewController: UIInputViewController {
             b.backgroundColor = .systemBackground; b.layer.cornerRadius = 8; b.tintColor = .label
             b.addTarget(self, action: sel, for: .touchUpInside); return b
         }
+        func holdDelete(_ b: UIButton) {
+            b.removeTarget(nil, action: nil, for: .touchUpInside)
+            b.addTarget(self, action: #selector(delDown), for: .touchDown)
+            b.addTarget(self, action: #selector(delUp), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+        }
         let emo = key("face.smiling", #selector(showEmoji))
-        let del = key("delete.left", #selector(del)), space = key("space", #selector(spaceTap)), ret = key("return", #selector(retTap))
+        let del = key("delete.left", #selector(delDown)), space = key("space", #selector(spaceTap)), ret = key("return", #selector(retTap))
+        holdDelete(del)
         let row = UIStackView(arrangedSubviews: [emo, space, mic, del, ret]); row.axis = .horizontal; row.spacing = 8; row.alignment = .center; row.distribution = .fill
         let col = UIStackView(arrangedSubviews: [label, row]); col.axis = .vertical; col.spacing = 2; col.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(col)
@@ -45,6 +51,28 @@ final class KeyboardViewController: UIInputViewController {
         stateObs = DarwinObserver(KB.state) { [weak self] in DispatchQueue.main.async { self?.onText() } }
     }
 
+    private var delTimer: Timer?
+    @objc func delDown() {
+        textDocumentProxy.deleteBackward()
+        delTimer?.invalidate()
+        delTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
+            self?.delTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { _ in self?.textDocumentProxy.deleteBackward() }
+        }
+    }
+    @objc func delUp() { delTimer?.invalidate(); delTimer = nil }
+
+    /// 轉 app / 收鍵盤:一律停錄音、清晒狀態,舊結果唔再打出嚟;之後撳咪就係全新一次
+    private func resetSession() {
+        if recording || !mySid.isEmpty { KB.post(KB.stop) }
+        mySid = ""; inserted = ""; recording = false
+        setRecordingUI(false)
+        if let m = KB.defaults.dictionary(forKey: "msg"), let seq = m["seq"] as? Int {
+            lastKey = "\(m["sid"] as? String ?? "")#\(seq)"
+        }
+    }
+    override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); resetSession() }
+    override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); resetSession() }
+
     @objc func showEmoji() { emoji.refresh(); emoji.isHidden = false; heightC.constant = 268 }
     func hideEmoji() { emoji.isHidden = true; heightC.constant = 70 }
     private var linkHost: UIHostingController<AnyView>?
@@ -61,7 +89,6 @@ final class KeyboardViewController: UIInputViewController {
         linkHost = h
     }
     @objc func nextKB() { advanceToNextInputMode() }
-    @objc func del() { textDocumentProxy.deleteBackward() }
     @objc func spaceTap() { textDocumentProxy.insertText(" ") }
     @objc func retTap() { textDocumentProxy.insertText("\n") }
 
@@ -97,6 +124,7 @@ final class KeyboardViewController: UIInputViewController {
                 if r.stop { KB.post(KB.stop); label.text = r.cancel ? "已取消" : (r.send ? "發送中…" : "處理中…") }
             }
         case "final":
+            KB.defaults.set(sid, forKey: "consumed")
             let r = VoiceCommands.render(text, final: true); apply(r.text); inserted = ""; recording = false; mySid = ""; setRecordingUI(false)
             if r.send { sendOut() }
         case "error": recording = false; mySid = ""; setRecordingUI(false); label.text = "出錯:" + text
