@@ -18,6 +18,7 @@ final class Recorder: ObservableObject {
     private var hb: Timer?
     private var startObs: DarwinObserver?, stopObs: DarwinObserver?
     private var seq = 0
+    private var sid = ""
     private var voicedFrames = 0   // 有聲嘅 sample 數(16kHz),tap 線程寫
     private let minVoicedSec = 0.35
     private var voiced: Bool { lock.lock(); defer { lock.unlock() }; return Double(voicedFrames) / 16000 >= minVoicedSec }
@@ -26,7 +27,7 @@ final class Recorder: ObservableObject {
         guard !armed else { return }
         AVAudioApplication.requestRecordPermission { ok in
             DispatchQueue.main.async {
-                guard ok else { self.status = "冇咪權限:去 設定 → HK Voice Keyboard 開咪"; return }
+                guard ok else { self.status = "冇咪權限:去 設定 → Jeffrey Keyboard 開咪"; return }
                 self.startEngine()
             }
         }
@@ -100,7 +101,8 @@ final class Recorder: ObservableObject {
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let t = URLSession.shared.webSocketTask(with: req)
         task = t; t.resume()
-        seq = 0; live = ""
+        sid = UUID().uuidString
+        live = ""
         lock.lock(); voicedFrames = 0; lock.unlock()
         recording = true; status = "聆聽中…"; publish(type: "state", text: "recording")
         receive(t)
@@ -147,8 +149,7 @@ final class Recorder: ObservableObject {
 
     private func publish(type: String, text: String) {
         seq += 1
-        let d = KB.defaults
-        d.set(type, forKey: "type"); d.set(text, forKey: "text"); d.set(seq, forKey: "seq")
+        KB.defaults.set(["type": type, "text": text, "seq": seq, "sid": sid] as [String: Any], forKey: "msg")
         KB.post(type == "state" ? KB.state : KB.text)
     }
 

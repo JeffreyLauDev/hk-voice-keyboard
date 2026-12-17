@@ -2,7 +2,7 @@ import Foundation
 
 /// 「鍵盤」+ 指令詞。由完整轉寫文字重新計出「應該顯示咩」,KeyboardViewController 再同畫面 diff。
 enum VoiceCommands {
-    struct Result { var text: String; var stop = false; var cancel = false }
+    struct Result { var text: String; var stop = false; var cancel = false; var send = false }
 
     private static let wakeRe = try! NSRegularExpression(pattern: "(鍵盤|鍵般|鍵磐|鍵盘|件盤|簡盤|健盤|劍盤|keyboard)", options: [.caseInsensitive])
     private static let punct = CharacterSet(charactersIn: "，,。.！!？?、：:；; \n\t")
@@ -10,7 +10,7 @@ enum VoiceCommands {
     private static let wakeFirst: Set<Character> = ["鍵", "件", "簡", "健", "劍"]
     private static let nums: [Character: Int] = ["一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10]
 
-    private enum Cmd { case delN(Int), del, clear, cancel, done, newline, mark(String) }
+    private enum Cmd { case delN(Int), del, clear, cancel, done, send, newline, mark(String) }
 
     // ===== 詞表:日後見到新近音字,加落呢度就得 =====
     /// 「刪」嘅動詞(連近音字)
@@ -27,12 +27,16 @@ enum VoiceCommands {
     private static let delObjects = ["呢一項", "呢一句", "呢句", "嗰一句", "嗰句", "上一句", "上句", "頭先嗰句", "頭先講嘅", "頭先", "啱啱嗰句", "啱啱講嘅", "啱啱", "呢個", "嗰個", "佢", "一句", "句"]
     /// 換行
     private static let newlineWords = ["下一行", "下一航", "下一杭", "下一項", "下一巷", "下一韓", "下一行", "下行", "落一行", "落行", "新一行", "新一航", "新行", "另起一行", "開新行",
-        "換行", "换行", "換韓", "換航", "換杭", "換項", "換巷", "換恆", "還行", "環行", "幻行", "患行", "喚行", "轉行", "分行", "enter", "回車"]
+        "換行", "换行", "換韓", "換航", "換杭", "換項", "換巷", "換恆", "還行", "環行", "幻行", "患行", "喚行", "轉行", "分行"]
     private static let newlinePrefix = ["換", "轉", "去", "落", "到", "再", "開"]
     private static let clearWords = ["全部清除", "清除全部", "全部清走", "清走全部", "全部刪除", "全部删除", "全部刪晒", "全部剷除", "全部鏟除", "全部產除", "全部刪走", "全部剷走",
         "清除晒", "清空晒", "刪晒", "剷晒", "鏟晒", "產晒", "清晒", "清空", "全部唔要", "成段唔要"]
     private static let cancelWords = ["取消", "取銷", "娶消"]
     private static let doneWords = ["完成", "完晒", "停止", "收工", "搞掂", "得啦"]
+    /// 發送(打完字再撳 Enter)。英文字後面唔可以再接字母(避免 sending / sender)
+    private static let sendWords = ["發送", "发送", "發出", "發咗佢", "發出去", "送出", "送出去", "傳送", "傳出", "傳出去", "寄出", "法送", "發從", "發鬆", "發頌", "發宋", "回車", "回车", "確認發送"]
+    private static let sendEnglish = "(?:enter|send)"
+    private static let sendTail = "(?:\\s*(?:得|啦|喇|咗佢|佢|出去|出|得喇|得啦|吧))?"
     private static let numWord = "[0-9一二兩三四五六七八九十]+"
     private static let charUnit = "(?:個|隻|只|粒|嘅)?\\s*(?:字|自|事|寺|次|格)"
 
@@ -54,6 +58,7 @@ enum VoiceCommands {
             (r(alt(delVerbs + delNExtra) + filler + "(" + numWord + ")\\s*" + charUnit), { m, s in .delN(toInt((s as NSString).substring(with: m.range(at: 1)))) }),
             // 退 N 格(冇動詞):三個字 唔要 → 唔支援,避免誤觸
             (r(alt(clearWords)), { _, _ in .clear }),
+            (r("(?:" + alt(sendWords) + "|" + sendEnglish + ")" + sendTail + "(?=$|[\\s，,。.！!？?、])"), { _, _ in .send }),
             (r(alt(cancelWords)), { _, _ in .cancel }),
             (r(alt(doneWords)), { _, _ in .done }),
             (r(alt(undoWords) + "(?:\\s*" + alt(delObjects) + ")?"), { _, _ in .del }),
@@ -106,6 +111,7 @@ enum VoiceCommands {
             case .clear: out = ""
             case .cancel: out = ""; res.cancel = true; res.stop = true
             case .done: out = trimTail(out, CharacterSet(charactersIn: "，, 、")); res.stop = true
+            case .send: out = trimTail(out, CharacterSet(charactersIn: "，, 、")); res.stop = true; res.send = true
             case .newline: out = trimTail(out, CharacterSet(charactersIn: "，,、 ")) + "\n"
             case .mark(let p): out = trimTail(out, punct) + p
             }

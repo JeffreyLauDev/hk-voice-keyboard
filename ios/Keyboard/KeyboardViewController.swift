@@ -7,16 +7,17 @@ final class KeyboardViewController: UIInputViewController {
     private var recording = false
     private let mic = UIButton(type: .system)
     private let label = UILabel()
-    private var lastSeq = 0
+    private var lastKey = ""
+    private var mySid = ""
     private let emoji = EmojiPanel()
     private var heightC: NSLayoutConstraint!
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .secondarySystemBackground
-        label.text = "撳咪開始"; label.font = .systemFont(ofSize: 14); label.textColor = .secondaryLabel; label.textAlignment = .center
-        mic.setImage(UIImage(systemName: "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 34)), for: .normal)
-        mic.tintColor = .white; mic.backgroundColor = .systemBlue; mic.layer.cornerRadius = 36
+        label.text = "撳咪開始"; label.font = .systemFont(ofSize: 11); label.textColor = .secondaryLabel; label.textAlignment = .center
+        mic.setImage(UIImage(systemName: "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)), for: .normal)
+        mic.tintColor = .white; mic.backgroundColor = .systemBlue; mic.layer.cornerRadius = 14
         mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
         func key(_ sym: String, _ sel: Selector) -> UIButton {
             let b = UIButton(type: .system)
@@ -27,13 +28,13 @@ final class KeyboardViewController: UIInputViewController {
         let emo = key("face.smiling", #selector(showEmoji))
         let del = key("delete.left", #selector(del)), space = key("space", #selector(spaceTap)), ret = key("return", #selector(retTap))
         let row = UIStackView(arrangedSubviews: [emo, space, mic, del, ret]); row.axis = .horizontal; row.spacing = 8; row.alignment = .center; row.distribution = .fill
-        let col = UIStackView(arrangedSubviews: [label, row]); col.axis = .vertical; col.spacing = 8; col.translatesAutoresizingMaskIntoConstraints = false
+        let col = UIStackView(arrangedSubviews: [label, row]); col.axis = .vertical; col.spacing = 2; col.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(col)
-        for b in [emo, space, del, ret] { b.widthAnchor.constraint(equalToConstant: 44).isActive = true; b.heightAnchor.constraint(equalToConstant: 44).isActive = true }
+        for b in [emo, space, del, ret] { b.widthAnchor.constraint(equalToConstant: 44).isActive = true; b.heightAnchor.constraint(equalToConstant: 40).isActive = true }
         space.widthAnchor.constraint(greaterThanOrEqualToConstant: 30).isActive = true
-        mic.widthAnchor.constraint(equalToConstant: 72).isActive = true; mic.heightAnchor.constraint(equalToConstant: 72).isActive = true
+        mic.widthAnchor.constraint(equalToConstant: 64).isActive = true; mic.heightAnchor.constraint(equalToConstant: 48).isActive = true
         NSLayoutConstraint.activate([col.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10), col.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10), col.centerYAnchor.constraint(equalTo: view.centerYAnchor), ])
-        heightC = view.heightAnchor.constraint(equalToConstant: 150); heightC.isActive = true
+        heightC = view.heightAnchor.constraint(equalToConstant: 70); heightC.isActive = true
         emoji.translatesAutoresizingMaskIntoConstraints = false; emoji.isHidden = true; emoji.backgroundColor = .secondarySystemBackground
         view.addSubview(emoji)
         NSLayoutConstraint.activate([emoji.topAnchor.constraint(equalTo: view.topAnchor), emoji.bottomAnchor.constraint(equalTo: view.bottomAnchor), emoji.leadingAnchor.constraint(equalTo: view.leadingAnchor), emoji.trailingAnchor.constraint(equalTo: view.trailingAnchor)])
@@ -45,13 +46,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc func showEmoji() { emoji.refresh(); emoji.isHidden = false; heightC.constant = 268 }
-    func hideEmoji() { emoji.isHidden = true; heightC.constant = 150 }
+    func hideEmoji() { emoji.isHidden = true; heightC.constant = 70 }
     private var linkHost: UIHostingController<AnyView>?
     private func showOpenLink(_ url: URL) {
         label.text = "撳下面藍色掣開 app,開咗之後撳左上角返嚟"
         linkHost?.view.removeFromSuperview(); linkHost?.removeFromParent()
         let v = Link(destination: url) {
-            Text("開 HK Voice Keyboard").font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
+            Text("開 Jeffrey Keyboard").font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
                 .frame(maxWidth: .infinity, minHeight: 56).background(Color.blue).clipShape(RoundedRectangle(cornerRadius: 12))
         }
         let h = UIHostingController(rootView: AnyView(v)); h.view.backgroundColor = .clear
@@ -68,34 +69,50 @@ final class KeyboardViewController: UIInputViewController {
         if recording { KB.post(KB.stop); label.text = "處理中…"; return }
         if KB.appAlive {
             linkHost?.view.removeFromSuperview(); linkHost?.removeFromParent(); linkHost = nil
-            inserted = ""; recording = true; setRecordingUI(true); KB.post(KB.start)
+            inserted = ""; mySid = ""; recording = true; setRecordingUI(true); KB.post(KB.start)
         } else {
             label.text = "開緊 app… 開咗之後撳左上角返嚟"
-            open(URL(string: "hkvoicekb://record")!)
+            open(URL(string: "jeffreykb://record")!)
         }
     }
 
     private func setRecordingUI(_ on: Bool) {
         mic.backgroundColor = on ? .systemRed : .systemBlue
-        mic.setImage(UIImage(systemName: on ? "stop.fill" : "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 34)), for: .normal)
+        mic.setImage(UIImage(systemName: on ? "stop.fill" : "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)), for: .normal)
         label.text = on ? "聆聽中…(再撳停止)" : "撳咪開始"
     }
 
     private func onText() {
-        let d = KB.defaults; let seq = d.integer(forKey: "seq")
-        guard seq != lastSeq else { return }; lastSeq = seq
-        let type = d.string(forKey: "type") ?? "", text = d.string(forKey: "text") ?? ""
+        guard let m = KB.defaults.dictionary(forKey: "msg"), let seq = m["seq"] as? Int else { return }
+        let type = m["type"] as? String ?? "", text = m["text"] as? String ?? "", sid = m["sid"] as? String ?? ""
+        let key = "\(sid)#\(seq)"; guard key != lastKey else { return }; lastKey = key
+        if type == "state" && text == "recording" && mySid.isEmpty { mySid = sid }
+        guard sid == mySid else { return }
         switch type {
         case "state":
             if text == "recording" { if !recording { inserted = ""; recording = true; setRecordingUI(true) } }
         case "partial":
             if recording {
                 let r = VoiceCommands.render(text, final: false); apply(r.text)
-                if r.stop { KB.post(KB.stop); label.text = r.cancel ? "已取消" : "處理中…" }
+                if r.stop { KB.post(KB.stop); label.text = r.cancel ? "已取消" : (r.send ? "發送中…" : "處理中…") }
             }
-        case "final": apply(VoiceCommands.render(text, final: true).text); inserted = ""; recording = false; setRecordingUI(false)
-        case "error": recording = false; setRecordingUI(false); label.text = "出錯:" + text
+        case "final":
+            let r = VoiceCommands.render(text, final: true); apply(r.text); inserted = ""; recording = false; mySid = ""; setRecordingUI(false)
+            if r.send { sendOut() }
+        case "error": recording = false; mySid = ""; setRecordingUI(false); label.text = "出錯:" + text
         default: break
+        }
+    }
+
+    /// 「鍵盤發送 / enter / send」:輸入欄 return 鍵係「發送/前往」類就撳 Enter;否則(例如 WhatsApp 嘅 return = 換行)只提示,唔亂插換行。
+    /// 設定「發送一律撳 Enter」可強制撳。
+    private func sendOut() {
+        let t = textDocumentProxy.returnKeyType ?? .default
+        let name: String = ["default", "go", "google", "join", "next", "route", "search", "send", "yahoo", "done", "emergency", "continue"][max(0, min(11, t.rawValue))]
+        if t == .send || t == .go || t == .search || KB.defaults.bool(forKey: "sendAlways") {
+            textDocumentProxy.insertText("\n"); label.text = "已發送(return=\(name))"
+        } else {
+            label.text = "呢個輸入欄 return=\(name),唔係發送鍵,請手動撳發送"
         }
     }
 

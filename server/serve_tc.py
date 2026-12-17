@@ -4,7 +4,7 @@
 import sys, dataclasses, asyncio, json, subprocess, time
 import numpy as np
 from opencc import OpenCC
-import kbfuzzy
+import kbfuzzy, kbvocab
 import mlx_qwen3_asr.server as srv
 from mlx_qwen3_asr.transcribe import TranscriptionResult
 
@@ -20,6 +20,14 @@ def _tc(result, fmt):
 srv._openai_format_response = _tc
 
 LANGS = {"en": "English", "zh": "Chinese", "yue": "Cantonese", "ja": "Japanese", "ko": "Korean"}
+def _ctx():
+    import os
+    try:
+        ws = [l.strip() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "glossary.txt"), encoding="utf-8") if l.strip() and not l.startswith("#")]
+    except Exception:
+        return ""
+    return ("軟件工程對話,廣東話夾英文專有名詞。常用詞:" + ", ".join(ws)) if ws else ""
+CONTEXT = _ctx()
 OPUS_PROTO = "diction.opus.v1"
 
 _orig_create = srv.create_app
@@ -37,6 +45,18 @@ def create_app(config):
         auth = ws.headers.get("authorization", "")
         key = auth[7:].strip() if auth.startswith("Bearer ") else ws.query_params.get("token", "")
         return not st.api_keys_set or key in st.api_keys_set
+
+    from fastapi import Request, Response
+    @app.get("/v1/kb/vocab")
+    async def vocab_get(request: Request):
+        k = request.headers.get("authorization", "")[7:].strip()
+        if st.api_keys_set and k not in st.api_keys_set: return Response(status_code=403)
+        return Response(kbvocab.read(), media_type="text/plain; charset=utf-8")
+    @app.put("/v1/kb/vocab")
+    async def vocab_put(request: Request):
+        k = request.headers.get("authorization", "")[7:].strip()
+        if st.api_keys_set and k not in st.api_keys_set: return Response(status_code=403)
+        kbvocab.write((await request.body()).decode("utf-8")); return Response("ok")
 
     @app.websocket("/v1/kb/subscribe")
     async def kb_sub(ws: WebSocket):
@@ -64,10 +84,11 @@ def create_app(config):
         lang_q = ws.query_params.get("language", "")
         lang = LANGS.get(lang_q.lower(), "Cantonese")  # 粵語為預設(en/auto 都當廣東話夾英文)
         if lang_q.lower() in ("en", "auto", ""): lang = "Cantonese"
+        if lang_q.lower() == "detect": lang = None  # 自動偵測: 講英文出英文
         partial = ws.query_params.get("partial") == "1"
         loop = asyncio.get_running_loop()
         sess = st.session
-        state = await loop.run_in_executor(st.executor, lambda: sess.init_streaming(language=lang, chunk_size_sec=0.7 if partial else 1.0))
+        state = await loop.run_in_executor(st.executor, lambda: sess.init_streaming(language=lang, context=CONTEXT, chunk_size_sec=0.7 if partial else 1.0))
         last_sent = ("", "")
         ff = None
         if use_opus:
@@ -98,7 +119,7 @@ def create_app(config):
                 if b is None: break
                 await feed(b)
                 if partial:
-                    t = kbfuzzy.normalize(cc.convert(state.text or ""), False)
+                    t = kbvocab.apply(kbfuzzy.normalize(cc.convert(state.text or ""), False))
                     stab = cc.convert(state.stable_text or "")
                     if not t.startswith(stab): stab = ""  # 穩定部分必須係全文開頭
                     key = (t, stab)
@@ -133,7 +154,7 @@ def create_app(config):
                 state = await loop.run_in_executor(st.executor, sess.finish_streaming, state)
             txt = cc.convert(state.text or "")
             raw_txt = txt
-            txt = kbfuzzy.normalize(txt, True)
+            txt = kbvocab.apply(kbfuzzy.normalize(txt, True))
             if txt != raw_txt: print(f"[FUZZY] {raw_txt} => {txt}", flush=True)
             print(f"[STREAM] 錄音{t_done-t_open:.1f}s 收到{n_bytes}bytes 撳停後等{time.time()-t_done:.2f}s -> {txt}", flush=True)
             fmsg = json.dumps({"type": "final", "text": txt}, ensure_ascii=False)

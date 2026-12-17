@@ -1,0 +1,39 @@
+# 錯字=>你想要嘅字。每行一組,改完即時生效(唔使重啟)。英文詞前後會自動留意空格。
+有冇北=>有冇 bug
+有冇巴=>有冇 bug
+北嘅=>bug 嘅
+爸個=>bug
+巴格=>bug
+拔個=>bug
+
+# 單獨一行 = 標準英文詞(自動修正大細寫同中間空格,例如 git hub / github -> GitHub)
+GitHub
+GitLab
+git
+pull request
+commit
+merge
+rebase
+branch
+deploy
+Docker
+Kubernetes
+TypeScript
+JavaScript
+Python
+React
+Next.js
+Node.js
+API
+SDK
+PR
+bug
+Claude
+Claude Code
+Linear
+Vercel
+Tailscale
+OpenChamber
+WhatsApp
+iPhone
+Mac mini
