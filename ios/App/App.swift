@@ -25,6 +25,14 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Button { rec.armed ? rec.disarm() : rec.arm() } label: {
+                        Text(rec.armed ? "停止待機" : "開始待機").font(.title3.bold()).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent).tint(rec.armed ? .red : .green).controlSize(.large)
+                    Text(rec.status)
+                    if !rec.live.isEmpty { Text(rec.live).foregroundStyle(.secondary) }
+                }
                 Section("伺服器(你部 Mac mini)") {
                     TextField("URL", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("API key", text: $token)
@@ -33,11 +41,6 @@ struct ContentView: View {
                 Section("發送") {
                     Toggle("「鍵盤發送」一律撳 Enter", isOn: Binding(get: { KB.defaults.bool(forKey: "sendAlways") }, set: { KB.defaults.set($0, forKey: "sendAlways") }))
                     Text("關:只喺輸入欄 return 鍵係「發送/前往」時先撳 Enter。開:任何 app 都撳 Enter(可能變咗換行)。").font(.footnote).foregroundStyle(.secondary)
-                }
-                Section("狀態") {
-                    Text(rec.status)
-                    if !rec.live.isEmpty { Text(rec.live).foregroundStyle(.secondary) }
-                    Button(rec.armed ? "停止待機" : "開始待機") { rec.armed ? rec.disarm() : rec.arm() }
                 }
                 Section("我嘅詞表(伺服器即時生效)") {
                     NavigationLink("編輯詞表") { VocabView(url: url, token: token) }

@@ -163,26 +163,23 @@ final class KeyboardViewController: UIInputViewController {
         inserted = t
     }
 
-    /// keyboard extension 開 app:沿 responder chain 搵 UIApplication 嘅 open(_:options:completionHandler:)
+    /// keyboard extension 開 app:試自動開;唔得就出可撳嘅掣(iOS 只准用家真撳過先開)
     private func open(_ url: URL) {
         let openSel = sel_registerName("open:options:completionHandler:")
-        typealias Fn = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
-        func call(_ n: AnyObject) -> Bool {
-            guard n.responds(to: openSel), let imp = n.method(for: openSel) else { return false }
-            unsafeBitCast(imp, to: Fn.self)(n, openSel, url as NSURL, NSDictionary(), nil)
-            return true
-        }
-        // 1) 直接攞 UIApplication.sharedApplication(extension 編譯期用唔到,但 runtime 攞得到)
+        typealias Fn = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, @escaping @convention(block) (Bool) -> Void) -> Void
+        var targets: [AnyObject] = []
         if let cls = NSClassFromString("UIApplication") as? NSObject.Type,
-           let app = cls.perform(NSSelectorFromString("sharedApplication"))?.takeUnretainedValue(), call(app) { return }
-        // 2) 沿 responder chain 搵任何識得 open 嘅物件
+           let app = cls.perform(NSSelectorFromString("sharedApplication"))?.takeUnretainedValue() { targets.append(app) }
         var r: UIResponder? = self
-        while let n = r { if call(n) { return }; r = n.next }
-        // 3) windowScene
-        if let sc = view.window?.windowScene, call(sc) { return }
-        // 4) 後備:extensionContext,失敗就顯示真人可撳嘅 Link 掣
-        extensionContext?.open(url) { [weak self] ok in
+        while let n = r { targets.append(n); r = n.next }
+        if let sc = view.window?.windowScene { targets.append(sc) }
+        guard let t = targets.first(where: { $0.responds(to: openSel) }), let imp = t.method(for: openSel) else {
+            extensionContext?.open(url) { [weak self] ok in if !ok { DispatchQueue.main.async { self?.showOpenLink(url) } } }
+            return
+        }
+        let done: @convention(block) (Bool) -> Void = { [weak self] ok in
             if !ok { DispatchQueue.main.async { self?.showOpenLink(url) } }
         }
+        unsafeBitCast(imp, to: Fn.self)(t, openSel, url as NSURL, NSDictionary(), done)
     }
 }
