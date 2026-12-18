@@ -5,7 +5,11 @@ import SwiftUI
     var body: some Scene {
         WindowGroup {
             ContentView().environmentObject(rec)
-                .onOpenURL { _ in rec.arm(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { rec.startDictation() } }
+                .onOpenURL { url in
+                    if url.host == "settings" { return }
+                    rec.arm()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { rec.startDictation() }
+                }
                 .onAppear {
                     let a = CommandLine.arguments
                     if let i = a.firstIndex(of: "-selftest"), a.count > i + 2 { rec.runSelfTest(wav: a[i + 1], out: a[i + 2]) }
@@ -82,3 +86,5 @@ struct VocabView: View {
         .onAppear(perform: load)
     }
 }
+
+

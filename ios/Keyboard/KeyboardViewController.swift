@@ -19,6 +19,8 @@ final class KeyboardViewController: UIInputViewController {
         mic.setImage(UIImage(systemName: "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)), for: .normal)
         mic.tintColor = .white; mic.backgroundColor = .systemBlue; mic.layer.cornerRadius = 14
         mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
+        let lp = UILongPressGestureRecognizer(target: self, action: #selector(micLong(_:))); lp.minimumPressDuration = 0.6
+        mic.addGestureRecognizer(lp)
         func key(_ sym: String, _ sel: Selector) -> UIButton {
             let b = UIButton(type: .system)
             b.setImage(UIImage(systemName: sym, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20)), for: .normal)
@@ -70,7 +72,9 @@ final class KeyboardViewController: UIInputViewController {
             lastKey = "\(m["sid"] as? String ?? "")#\(seq)"
         }
     }
-    override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); resetSession() }
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated); resetSession()
+    }
     override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); resetSession() }
 
     @objc func showEmoji() { emoji.refresh(); emoji.isHidden = false; heightC.constant = 268 }
@@ -92,6 +96,11 @@ final class KeyboardViewController: UIInputViewController {
     @objc func spaceTap() { textDocumentProxy.insertText(" ") }
     @objc func retTap() { textDocumentProxy.insertText("\n") }
 
+    @objc func micLong(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        open(URL(string: "jeffreykb://settings")!)
+    }
     @objc func micTapped() {
         if recording { KB.post(KB.stop); label.text = "處理中…"; return }
         if KB.appAlive {
